@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Гласные / Согласные — живая модель (с картинкой)</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --panel: #171b2e;
+    --accent-vowel: #ff6fae;
+    --accent-consonant: #4fc3ff;
+    --text: #e8e8f0;
+    --muted: #8a8fa3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, #1c2140, var(--bg));
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 48px;
+  }
+  h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    margin: 0 0 4px;
+    text-align: center;
+  }
+  p.sub {
+    color: var(--muted);
+    margin: 0 0 20px;
+    font-size: 0.9rem;
+    text-align: center;
+    max-width: 480px;
+  }
+  
+  .controls {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #startBtn {
+    background: linear-gradient(135deg, var(--accent-vowel), var(--accent-consonant));
+    border: none;
+    color: #101018;
+    font-weight: 700;
+    font-size: 1rem;
+    padding: 12px 28px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  #startBtn:active { transform: scale(0.96); }
+  #startBtn:disabled { opacity: 0.5; cursor: default; }
+
+  .upload-btn {
+    background: #262b45;
+    border: 1px solid #3a3f5c;
+    color: var(--text);
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 11px 24px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.15s;
+    display: inline-block;
+  }
+  .upload-btn:hover { background: #3a3f5c; }
+  .upload-btn:active { transform: scale(0.96); }
+
+  .panel {
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 20px;
+    width: 100%;
+    max-width: 520px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.35);
+  }
+
+  #stage {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #0b0e1a;
+    border-radius: 16px;
+    display: block;
+  }
+
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+
+  #label {
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 4px 14px;
+    border-radius: 999px;
+    transition: background 0.25s, color 0.25s;
+  }
+  .lbl-idle { background: #262b45; color: var(--muted); }
+  .lbl-vowel { background: var(--accent-vowel); color: #2a0018; }
+  .lbl-consonant { background: var(--accent-consonant); color: #001a2a; }
+
+  #freqVal { font-variant-numeric: tabular-nums; }
+
+  .bars {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .bar-wrap {
+    flex: 1;
+    background: #0b0e1a;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .bar-title {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .bar-track {
+    height: 8px;
+    border-radius: 4px;
+    background: #262b45;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 4px;
+  }
+  #consonantFill { background: var(--accent-consonant); }
+  #vowelFill { background: var(--accent-vowel); }
+</style>
+</head>
+<body>
+
+  <h1>Гласные / Согласные — живая модель</h1>
+  <p class="sub" id="subText">Загрузи картинку, включи микрофон и говори. Гласные тянут картинку по Y, согласные — по X.</p>
+
+  <div class="controls">
+    <button id="startBtn">🎤 Включить микрофон</button>
+    <label class="upload-btn">
+      📁 Выбрать картинку
+      <input type="file" id="imageInput" accept="image/*" style="display:none;">
+    </label>
+  </div>
+
+  <div class="panel">
+    <canvas id="stage" width="600" height="600"></canvas>
+    <div class="info-row">
+      <span>Анализ: <span id="freqVal">—</span></span>
+      <span id="label" class="lbl-idle">Ожидание звука</span>
+    </div>
+    <div class="bars">
+      <div class="bar-wrap">
+        <div class="bar-title">Растяжение по X (Согласная)</div>
+        <div class="bar-track"><div id="consonantFill" class="bar-fill"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-title">Растяжение по Y (Гласная)</div>
+        <div class="bar-track"><div id="vowelFill" class="bar-fill"></div></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const startBtn = document.getElementById('startBtn');
+const imageInput = document.getElementById('imageInput');
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const freqValEl = document.getElementById('freqVal');
+const labelEl = document.getElementById('label');
+const consonantFillEl = document.getElementById('consonantFill');
+const vowelFillEl = document.getElementById('vowelFill');
+
+const MAX_STRETCH = 1.9; // максимальный коэффициент растяжения
+
+// --- Vowel/consonant settings ---
+const RMS_SILENCE = 0.02;   // ниже — считаем тишиной/паузой
+const CLARITY_VOWEL = 0.5;  // выше — сигнал достаточно периодичен для гласной
+const ZCR_CONSONANT = 0.10; // выше — сигнал шумный, похож на согласную
+
+let scaleX = 1, scaleY = 1; // текущие (сглаженные) коэффициенты
+let targetScaleX = 1, targetScaleY = 1;
+let audioCtx, analyser, dataArray, source, rafId;
+let customImage = null;     // переменная для хранения загруженной картинки
+
+// Обработка загрузки картинки
+imageInput.addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    customImage = img;
+    draw(); // перерисовываем сразу, чтобы показать картинку до включения микрофона
+  };
+  img.src = url;
+});
+
+startBtn.addEventListener('click', startMic);
+
+async function startMic() {
+  try {
+    startBtn.disabled = true;
+    startBtn.textContent = 'Слушаю...';
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    dataArray = new Float32Array(analyser.fftSize);
+    loop();
+  } catch (err) {
+    startBtn.disabled = false;
+    startBtn.textContent = '🎤 Включить микрофон';
+    alert('Не удалось получить доступ к микрофону: ' + err.message);
+  }
+}
+
+function analyzeBuffer(buf, sampleRate) {
+  const SIZE = buf.length;
+  let rms = 0;
+  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / SIZE);
+
+  let crossings = 0;
+  for (let i = 1; i < SIZE; i++) {
+    if ((buf[i] >= 0) !== (buf[i - 1] >= 0)) crossings++;
+  }
+  const zcr = crossings / SIZE;
+
+  if (rms < 0.01) {
+    return { rms, zcr, freq: -1, clarity: 0 };
+  }
+
+  let start = 0, end = SIZE - 1;
+  const thresh = 0.2;
+  for (let i = 0; i < SIZE / 2; i++) { if (Math.abs(buf[i]) < thresh) { start = i; break; } }
+  for (let i = 1; i < SIZE / 2; i++) { if (Math.abs(buf[SIZE - i]) < thresh) { end = SIZE - i; break; } }
+
+  const trimmed = buf.slice(start, end);
+  const n = trimmed.length;
+  if (n < 8) return { rms, zcr, freq: -1, clarity: 0 };
+
+  const corr = new Array(n).fill(0);
+  for (let lag = 0; lag < n; lag++) {
+    let sum = 0;
+    for (let i = 0; i < n - lag; i++) sum += trimmed[i] * trimmed[i + lag];
+    corr[lag] = sum;
+  }
+
+  const corr0 = corr[0] || 1e-9;
+  let d = 0;
+  while (d < n - 1 && corr[d] > corr[d + 1]) d++;
+
+  let maxVal = -1, maxPos = -1;
+  for (let i = d; i < n; i++) {
+    if (corr[i] > maxVal) { maxVal = corr[i]; maxPos = i; }
+  }
+  if (maxPos <= 0 || maxPos >= n - 1) {
+    return { rms, zcr, freq: -1, clarity: clamp(maxVal / corr0, 0, 1) };
+  }
+
+  const freq = sampleRate / maxPos;
+  const clarity = clamp(maxVal / corr0, 0, 1);
+
+  if (freq < 50 || freq > 1500) return { rms, zcr, freq: -1, clarity };
+  return { rms, zcr, freq, clarity };
+}
+
+function loop() {
+  analyser.getFloatTimeDomainData(dataArray);
+  const a = analyzeBuffer(dataArray, audioCtx.sampleRate);
+  processAudio(a);
+
+  const smoothing = 0.35;
+  scaleX += (targetScaleX - scaleX) * smoothing;
+  scaleY += (targetScaleY - scaleY) * smoothing;
+
+  draw();
+  rafId = requestAnimationFrame(loop);
+}
+
+function processAudio(a) {
+  if (a.rms < RMS_SILENCE) {
+    freqValEl.textContent = '—';
+    targetScaleX = 1;
+    targetScaleY = 1;
+    setLabel('Пауза', 'lbl-idle');
+    setBars(0, 0);
+    return;
+  }
+
+  const vowelScore = clamp(a.clarity - a.zcr * 2, 0, 1);
+  const consonantScore = clamp(a.zcr / 0.3 + (1 - a.clarity) * 0.3, 0, 1);
+
+  freqValEl.textContent = 'тон: ' + Math.round(a.clarity * 100) + '% / шум: ' + Math.round(a.zcr * 100) + '%';
+
+  if (a.clarity >= CLARITY_VOWEL && a.zcr < ZCR_CONSONANT * 2) {
+    targetScaleY = 1 + vowelScore * (MAX_STRETCH - 1);
+    targetScaleX = 1;
+    setLabel('Гласная', 'lbl-vowel');
+    setBars(0, vowelScore);
+  } else {
+    targetScaleX = 1 + consonantScore * (MAX_STRETCH - 1);
+    targetScaleY = 1;
+    setLabel('Согласная', 'lbl-consonant');
+    setBars(consonantScore, 0);
+  }
+}
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+function setLabel(text, cls) {
+  labelEl.textContent = text;
+  labelEl.className = cls;
+}
+
+function setBars(consonantT, vowelT) {
+  consonantFillEl.style.width = (consonantT * 100).toFixed(0) + '%';
+  vowelFillEl.style.width = (vowelT * 100).toFixed(0) + '%';
+}
+
+function draw() {
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // фон-сетка
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= w; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = 0; y <= h; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(scaleX, scaleY);
+
+  if (customImage) {
+    // Отрисовка загруженной картинки с сохранением пропорций
+    const maxSize = 260; // Максимальный размер по большей стороне
+    let imgW = customImage.width;
+    let imgH = customImage.height;
+    
+    if (imgW > imgH) {
+      imgH = (imgH / imgW) * maxSize;
+      imgW = maxSize;
+    } else {
+      imgW = (imgW / imgH) * maxSize;
+      imgH = maxSize;
+    }
+    
+    // Рисуем картинку так, чтобы её центр был в координатах (0, 0)
+    ctx.drawImage(customImage, -imgW / 2, -imgH / 2, imgW, imgH);
+  } else {
+    // Если картинки нет, рисуем дефолтного "слизня"
+    const baseR = 110;
+    const grad = ctx.createRadialGradient(0, -baseR * 0.3, baseR * 0.2, 0, 0, baseR * 1.3);
+    grad.addColorStop(0, '#ff6fae');
+    grad.addColorStop(1, '#4fc3ff');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, baseR, baseR, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.scale(1 / scaleX, 1 / scaleY);
+    const eyeOffsetX = 30 * scaleX;
+    const eyeOffsetY = -20 * scaleY;
+    drawEye(-eyeOffsetX, eyeOffsetY);
+    drawEye(eyeOffsetX, eyeOffsetY);
+
+    ctx.strokeStyle = '#101018';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, 25, 30, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // подпись коэффициентов
+  ctx.fillStyle = '#8a8fa3';
+  ctx.font = '14px system-ui';
+  ctx.fillText('scaleX: ' + scaleX.toFixed(2), 16, h - 34);
+  ctx.fillText('scaleY: ' + scaleY.toFixed(2), 16, h - 14);
+}
+
+function drawEye(x, y) {
+  ctx.fillStyle = '#101018';
+  ctx.beginPath();
+  ctx.ellipse(x, y, 14, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(x + 4, y - 4, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// первичная отрисовка
+draw();
+</script>
+</body>
+</html>
